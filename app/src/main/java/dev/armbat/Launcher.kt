@@ -1,8 +1,13 @@
 package dev.armbat
 
+import android.content.ClipData
+import android.content.ClipDescription
+import android.content.ClipboardManager
 import android.content.Intent
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.os.Build
+import android.os.PersistableBundle
 import androidx.annotation.StringRes
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -82,6 +87,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
@@ -1229,6 +1235,7 @@ fun SettingsScreen(
 ) {
     var languageOpen by remember { mutableStateOf(false) }
     var logLevelOpen by remember { mutableStateOf(false) }
+    var recentLogOpen by remember { mutableStateOf(false) }
     var resolutionOpen by remember { mutableStateOf(false) }
     var refreshRateOpen by remember { mutableStateOf(false) }
     var imageModeOpen by remember { mutableStateOf(false) }
@@ -1264,6 +1271,12 @@ fun SettingsScreen(
                     title = stringResource(R.string.log_level),
                     summary = stringResource(logLevelLabel(logLevel)),
                     onClick = { logLevelOpen = true },
+                )
+                HoloDivider()
+                SettingsRow(
+                    title = stringResource(R.string.log_recent_title),
+                    summary = stringResource(R.string.log_recent_summary),
+                    onClick = { recentLogOpen = true },
                 )
                 SectionLabel(stringResource(R.string.section_personalization))
                 SettingsRow(
@@ -1361,6 +1374,10 @@ fun SettingsScreen(
                 },
                 onDismiss = { logLevelOpen = false },
             )
+        }
+
+        if (recentLogOpen) {
+            RecentLogDialog(onDismiss = { recentLogOpen = false })
         }
 
         if (resolutionOpen) {
@@ -1637,6 +1654,90 @@ private fun LogLevelDialog(
         onPick = onPick,
         onDismiss = onDismiss,
     )
+}
+
+@Composable
+private fun RecentLogDialog(onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val title = stringResource(R.string.log_recent_title)
+    val snapshot by produceState<Result<LogExcerpt?>?>(initialValue = null) {
+        value = withContext(Dispatchers.IO) {
+            runCatching {
+                ArmbatLog.flush()
+                ArmbatLog.path().takeIf { it.isNotEmpty() }?.let { readLogTail(File(it)) }
+            }
+        }
+    }
+    val result = snapshot
+    val excerpt = result?.getOrNull()
+    val logText = excerpt?.text?.takeIf { it.isNotBlank() }
+    val clipboard = context.getSystemService(ClipboardManager::class.java)
+    Dialog(onDismissRequest = onDismiss) {
+        Column(Modifier.fillMaxWidth().kitKatDialog()) {
+            Text(
+                title,
+                color = HoloBlue,
+                fontSize = 20.sp,
+                modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 8.dp),
+            )
+            if (logText != null) {
+                if (excerpt?.truncated == true) {
+                    Text(
+                        stringResource(R.string.log_recent_truncated),
+                        color = HoloDim,
+                        fontSize = 13.sp,
+                        modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 8.dp),
+                    )
+                }
+                Text(
+                    logText,
+                    color = HoloText,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 12.sp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 280.dp)
+                        .verticalScroll(rememberScrollState(), reverseScrolling = true)
+                        .padding(horizontal = 20.dp, vertical = 8.dp),
+                )
+            } else {
+                Text(
+                    stringResource(
+                        when {
+                            result == null -> R.string.log_recent_loading
+                            result.isFailure -> R.string.log_recent_error
+                            else -> R.string.log_recent_empty
+                        },
+                    ),
+                    color = HoloDim,
+                    fontSize = 15.sp,
+                    modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 16.dp),
+                )
+            }
+            HoloDivider()
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.End,
+            ) {
+                DialogAction(
+                    text = stringResource(android.R.string.copy),
+                    enabled = logText != null && clipboard != null,
+                    onClick = {
+                        if (logText != null && clipboard != null) {
+                            val clip = ClipData.newPlainText(title, logText)
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                clip.description.extras = PersistableBundle().apply {
+                                    putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true)
+                                }
+                            }
+                            clipboard.setPrimaryClip(clip)
+                        }
+                    },
+                )
+                DialogAction(text = stringResource(R.string.ok), onClick = onDismiss)
+            }
+        }
+    }
 }
 
 @Composable

@@ -96,6 +96,12 @@
     <string name="log_level_info">Normal</string>
     <string name="log_level_debug">Detailed</string>
     <string name="log_level_trace">Everything</string>
+    <string name="log_recent_title">View latest log</string>
+    <string name="log_recent_summary">Read and copy recent Armbat output</string>
+    <string name="log_recent_loading">Reading log…</string>
+    <string name="log_recent_empty">No log output yet.</string>
+    <string name="log_recent_error">Could not read the log.</string>
+    <string name="log_recent_truncated">Showing only the latest part of the log.</string>
 
     <string name="widescreen">Widescreen</string>
     <string name="widescreen_on">On - fills the whole screen</string>
