@@ -35,6 +35,7 @@
 #include "armbat/handles.h"
 #include "armbat/hle.h"
 #include "armbat/image_enhance.h"
+#include "armbat/performance.h"
 #include "armbat/jni_bridge.h"
 
 namespace {
@@ -1483,3 +1484,18 @@ Java_dev_armbat_GuestNatives_nativeReleaseDirect(JNIEnv* /*env*/, jclass /*self*
     g_container->Imports().ReleaseData(static_cast<std::uint32_t>(address));
 }
 
+
+extern "C" JNIEXPORT void JNICALL
+Java_dev_armbat_PerformanceOverlay_nativeEnabled(JNIEnv*, jclass, jboolean enabled) {
+    armbat::performance::enabled.store(enabled == JNI_TRUE, std::memory_order_relaxed);
+}
+extern "C" JNIEXPORT jlong JNICALL
+Java_dev_armbat_PerformanceOverlay_nativeCount(JNIEnv*, jclass, jboolean draws) {
+    const auto& counter = draws == JNI_TRUE ? armbat::performance::draws : armbat::performance::swaps;
+    return static_cast<jlong>(counter.load(std::memory_order_relaxed));
+}
+extern "C" JNIEXPORT void JNICALL
+Java_dev_armbat_GuestPresent_nativeFrame(JNIEnv*, jobject, jboolean draw) {
+    if (draw == JNI_TRUE) armbat::performance::RecordDraw();
+    else armbat::performance::RecordSwap(true);
+}

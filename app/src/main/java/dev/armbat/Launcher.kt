@@ -1236,6 +1236,8 @@ fun SettingsScreen(
     var languageOpen by remember { mutableStateOf(false) }
     var logLevelOpen by remember { mutableStateOf(false) }
     var recentLogOpen by remember { mutableStateOf(false) }
+    val performanceContext = LocalContext.current
+    var performanceEnabled by remember { mutableStateOf(PerformanceOverlay.enabled(performanceContext)) }
     var resolutionOpen by remember { mutableStateOf(false) }
     var refreshRateOpen by remember { mutableStateOf(false) }
     var imageModeOpen by remember { mutableStateOf(false) }
@@ -1315,6 +1317,16 @@ fun SettingsScreen(
                     title = stringResource(R.string.image_effect),
                     summary = imageModeLabel(imageMode),
                     onClick = { imageModeOpen = true },
+                )
+                HoloDivider()
+                ToggleRow(
+                    title = stringResource(R.string.performance_overlay),
+                    summary = stringResource(R.string.performance_overlay_summary),
+                    checked = performanceEnabled,
+                    onToggle = {
+                        performanceEnabled = !performanceEnabled
+                        PerformanceOverlay.setEnabled(performanceContext, performanceEnabled)
+                    },
                 )
                 SectionLabel(stringResource(R.string.section_experimental))
                 ToggleRow(

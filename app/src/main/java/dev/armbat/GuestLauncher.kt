@@ -2606,6 +2606,7 @@ class GuestLauncher(private val host: Activity) {
         frame.setOnApplyWindowInsetsListener { _, _ -> android.view.WindowInsets.CONSUMED }
         stage(LaunchStage.READY)
         host.setContentView(frame)
+        PerformanceOverlay.attach(frame)
         // The guest's window is on screen now; from here the platform may focus
         // the host and drive keys and touch into the archive (see launch).
         host.window.clearFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
@@ -2658,6 +2659,7 @@ class GuestLauncher(private val host: Activity) {
      * resumed again.
      */
     private fun suspendHosted(hosted: Hosted) {
+        PerformanceOverlay.detach(hosted.frame)
         if (hosted.resumed) {
             windowFocus(hosted, false)
             lifecycle(hosted.activity, "onPause")
@@ -2680,6 +2682,7 @@ class GuestLauncher(private val host: Activity) {
      * activity itself, in the order the platform would.
      */
     private fun destroyHosted(hosted: Hosted) {
+        PerformanceOverlay.detach(hosted.frame)
         if (hosted.destroyed) {
             return
         }
@@ -3028,6 +3031,7 @@ class GuestLauncher(private val host: Activity) {
      */
     fun pause() {
         val hosted = hosted ?: return
+        PerformanceOverlay.detach(hosted.frame)
         hosted.resumed = false
         val start = android.os.SystemClock.uptimeMillis()
         try {
@@ -3123,6 +3127,7 @@ class GuestLauncher(private val host: Activity) {
         }
         windowFocus(hosted, true)
         hosted.resumed = true
+        PerformanceOverlay.attach(hosted.frame)
         if (failure == null) {
             ArmbatLog.i(TAG, "resumed: ${hosted.info.name} in ${since(start)} ms")
         } else {

@@ -41,6 +41,7 @@ object GuestPresent {
 
     /** The native half; called once per presentation, never on its own. */
     private external fun nativePresent()
+    private external fun nativeFrame(draw: Boolean)
 
     /**
      * `EGL10.eglSwapBuffers` and `EGL11.eglSwapBuffers`, as a static call.
@@ -59,7 +60,7 @@ object GuestPresent {
         if (insideFrame.get()) {
             return true
         }
-        return egl.eglSwapBuffers(display, surface)
+        return egl.eglSwapBuffers(display, surface).also { if (it) nativeFrame(false) }
     }
 
     /** `EGL14.eglSwapBuffers`, which is static already. See the EGL10 variant. */
@@ -69,7 +70,7 @@ object GuestPresent {
         if (insideFrame.get()) {
             return true
         }
-        return EGL14.eglSwapBuffers(display, surface)
+        return EGL14.eglSwapBuffers(display, surface).also { if (it) nativeFrame(false) }
     }
 
     /**
@@ -111,6 +112,7 @@ object GuestPresent {
             // The renderer has drawn and the framework has not swapped yet, which
             // is the one moment in a Java-owned EGL the frame is complete.
             present()
+            nativeFrame(true)
         }
     }
 }

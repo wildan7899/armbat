@@ -40,6 +40,7 @@
 #include "armbat/handles.h"
 #include "armbat/hle.h"
 #include "armbat/image_enhance.h"
+#include "armbat/performance.h"
 #include "armbat/jni_bridge.h"
 #include "armbat/trace.h"
 
@@ -2201,6 +2202,7 @@ void RegisterAndroidFunctions(HleRegistry& registry) {
         // is sharpened into the real backbuffer now, before it is handed over.
         image::Present(display, surface);
         const int result = function != nullptr ? function(display, surface) : 0;
+        performance::RecordSwap(result != 0);
         call.Return(static_cast<std::uint32_t>(result));
     });
     registry.Add("eglSwapInterval", [](HleCall& call) {
