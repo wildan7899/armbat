@@ -1688,11 +1688,21 @@ void RegisterGlesGeneratedFunctions(HleRegistry& registry) {
     });
     registry.Add("glTexStorage2DEXT", [](HleCall& call) {
         using Fn = void (*)(unsigned int, int, unsigned int, int, int);
-        static const Fn function = Gl<Fn>("glTexStorage2DEXT");
-        if (function == nullptr) {
-            return;
-        }
-        function(static_cast<unsigned int>(call.Arg(0)), static_cast<int>(call.Arg(1)), static_cast<unsigned int>(call.Arg(2)), static_cast<int>(call.Arg(3)), static_cast<int>(call.Arg(4)));
+        static const auto core = Gl<Fn>("glTexStorage2D");
+        static const auto ext = Gl<Fn>("glTexStorage2DEXT");
+        const auto function = ext ? ext : core;
+        if (function == nullptr) return;
+
+        const unsigned guest_format = call.Arg(2);
+        const unsigned host_format =
+            (guest_format == kEtc1Rgb8Oes ||
+             IsPvrtcFormat(guest_format))
+                ? 0x8058 /* GL_RGBA8 */
+                : guest_format;
+
+        function(call.Arg(0), static_cast<int>(call.Arg(1)),
+                 host_format, static_cast<int>(call.Arg(3)),
+                 static_cast<int>(call.Arg(4)));
     });
     registry.Add("glTexStorage2DMultisample", [](HleCall& call) {
         using Fn = void (*)(unsigned int, int, unsigned int, int, int, unsigned char);

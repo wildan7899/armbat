@@ -5229,11 +5229,22 @@ void RegisterGlesFunctions(HleRegistry& registry) {
     // guest asks for. Engines read the version string and therefore reach these
     // calls; forward them so the renderer sees the same surface as on a device.
     registry.Add("glTexStorage2D", [](HleCall& call) {
-        static const auto function =
-            Gl<void (*)(unsigned int, int, unsigned int, int, int)>("glTexStorage2D");
+        using Fn = void (*)(unsigned int, int, unsigned int, int, int);
+        static const auto core = Gl<Fn>("glTexStorage2D");
+        static const auto ext = Gl<Fn>("glTexStorage2DEXT");
+        const auto function = core ? core : ext;
         if (function == nullptr) return;
-        function(call.Arg(0), static_cast<int>(call.Arg(1)), call.Arg(2),
-                 static_cast<int>(call.Arg(3)), static_cast<int>(call.Arg(4)));
+
+        const unsigned guest_format = call.Arg(2);
+        const unsigned host_format =
+            (guest_format == kEtc1Rgb8Oes ||
+             IsPvrtcFormat(guest_format))
+                ? 0x8058 /* GL_RGBA8 */
+                : guest_format;
+
+        function(call.Arg(0), static_cast<int>(call.Arg(1)),
+                 host_format, static_cast<int>(call.Arg(3)),
+                 static_cast<int>(call.Arg(4)));
     });
     registry.Add("glTexStorage3D", [](HleCall& call) {
         static const auto function =
