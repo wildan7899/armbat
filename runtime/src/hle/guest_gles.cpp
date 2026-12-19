@@ -5545,6 +5545,14 @@ void RegisterGlesFunctions(HleRegistry& registry) {
                  static_cast<int>(call.Arg(3)));
     });
     registry.Add("glCompressedTexImage2D", [&registry, state](HleCall& call) {
+        ARMBAT_LOG_INFO("Armbat",
+            "TEXDIAG: glCompressedTexImage2D target=0x%x level=%d format=0x%x width=%d height=%d bytes=%d",
+            static_cast<unsigned>(call.Arg(0)),
+            static_cast<int>(call.Arg(1)),
+            static_cast<unsigned>(call.Arg(2)),
+            static_cast<int>(call.Arg(3)),
+            static_cast<int>(call.Arg(4)),
+            static_cast<int>(call.Arg(6)));
         const int size = static_cast<int>(call.Arg(6));
         if (size < 0) {
             return;
@@ -5616,6 +5624,14 @@ void RegisterGlesFunctions(HleRegistry& registry) {
                  static_cast<int>(call.Arg(5)), size, data.bytes());
     });
     registry.Add("glCompressedTexSubImage2D", [&registry, state](HleCall& call) {
+        ARMBAT_LOG_INFO("Armbat",
+            "TEXDIAG: glCompressedTexSubImage2D target=0x%x level=%d format=0x%x width=%d height=%d bytes=%d",
+            static_cast<unsigned>(call.Arg(0)),
+            static_cast<int>(call.Arg(1)),
+            static_cast<unsigned>(call.Arg(6)),
+            static_cast<int>(call.Arg(4)),
+            static_cast<int>(call.Arg(5)),
+            static_cast<int>(call.Arg(7)));
         const int size = static_cast<int>(call.Arg(7));
         if (size < 0) {
             return;
