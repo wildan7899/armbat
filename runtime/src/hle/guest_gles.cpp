@@ -4155,11 +4155,20 @@ void RegisterGlesFunctions(HleRegistry& registry) {
         if (count < 0) {
             return;
         }
-        std::uint32_t buffer = 0;
-        {
-            const std::lock_guard lock(state->mutex);
-            buffer = state->element_buffer;
+        // EBO binding belongs to the current VAO and GL context.
+        // Cached glBindBuffer state may be stale after a VAO switch.
+        static const auto get_integer =
+            Gl<void (*)(unsigned int, int*)>("glGetIntegerv");
+
+        int bound = -1;
+        if (get_integer != nullptr) {
+            get_integer(0x8895 /* GL_ELEMENT_ARRAY_BUFFER_BINDING */, &bound);
         }
+        if (bound == -1) {
+            return;
+        }
+        const std::uint32_t buffer =
+            static_cast<std::uint32_t>(bound);
         const std::size_t index_size = IndexSize(call.Arg(2));
         const std::size_t length =
             index_size != 0 ? static_cast<std::size_t>(count) * index_size : 1;
