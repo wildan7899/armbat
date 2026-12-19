@@ -1001,13 +1001,6 @@ fun PackageSettingsScreen(app: ApkInfo, onBack: () -> Unit, onSilence: () -> Uni
                     },
                     onClick = { imageModeOpen = true },
                 )
-                if (performanceEnabled) {
-                    SettingsRow(
-                        title = "Performance overlay settings",
-                        summary = "Metrics, layout, opacity and scale",
-                        onClick = { PerformanceOverlay.configure(performanceContext) },
-                    )
-                }
                 SectionLabel(stringResource(R.string.section_experimental))
                 SettingsRow(
                     title = stringResource(R.string.widescreen),
@@ -1335,6 +1328,13 @@ fun SettingsScreen(
                         PerformanceOverlay.setEnabled(performanceContext, performanceEnabled)
                     },
                 )
+                if (performanceEnabled) {
+                    SettingsRow(
+                        title = "Performance overlay settings",
+                        summary = "Metrics, layout, opacity and scale",
+                        onClick = { PerformanceOverlay.configure(performanceContext) },
+                    )
+                }
                 SectionLabel(stringResource(R.string.section_experimental))
                 ToggleRow(
                     title = stringResource(R.string.widescreen),
