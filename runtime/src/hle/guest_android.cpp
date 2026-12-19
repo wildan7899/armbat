@@ -2,6 +2,7 @@
 #include <android/asset_manager_jni.h>
 #include <android/configuration.h>
 #include <android/log.h>
+#include <android/trace.h>
 
 #include "armbat/log.h"
 #include <dlfcn.h>
@@ -27,6 +28,7 @@
 #include <vector>
 
 #include "armbat/a32_machine.h"
+#include "armbat/frame_callbacks.h"
 #include "armbat/guest_apk.h"
 #include "armbat/guest_arena.h"
 #include "armbat/guest_heap.h"
@@ -319,6 +321,8 @@ struct Looper {
     // does, so the list is guarded; the wait itself copies it and unlocks.
     std::mutex mutex;
     std::vector<LooperSource> sources;
+    FrameCallbacks frames;
+    bool first_frame_dispatched = false;  // only accessed by the owner
 };
 
 struct LooperTable {
@@ -336,6 +340,15 @@ LooperTable& Loopers() {
 
 // The looper of the calling thread, or null before ALooper_prepare.
 thread_local Looper* g_thread_looper = nullptr;
+
+// Loopers are retained for existing external handles, but an exited owner
+// cannot dispatch frames. Release its timer and reject any subsequent posts.
+struct LooperFrameCleanup {
+    ~LooperFrameCleanup() {
+        if (g_thread_looper != nullptr) g_thread_looper->frames.Stop();
+    }
+};
+thread_local LooperFrameCleanup g_frame_cleanup;
 
 // android/looper.h: the answers ALooper_pollOnce and ALooper_pollAll return.
 // A loop that switches on these must not mistake a wake for an event: Unity
@@ -380,6 +393,7 @@ Looper* CreateThreadLooper() {
         table.by_handle.emplace(handle, std::move(looper));
     }
     g_thread_looper = LooperForHandle(handle);
+    (void)g_frame_cleanup;
     return g_thread_looper;
 }
 
@@ -501,11 +515,15 @@ std::int32_t PollLooperOnce(HleCall& call, std::int32_t timeout) {
         sources = looper->sources;
     }
     std::vector<struct pollfd> fds;
-    fds.reserve(sources.size() + 1);
+    fds.reserve(sources.size() + 2);
     fds.push_back(pollfd{looper->wake_read, POLLIN, 0});
     for (const LooperSource& source : sources) {
         fds.push_back(pollfd{static_cast<int>(source.fd), static_cast<short>(source.events), 0});
     }
+    // The frame timer is an internal callback source, never a guest fd or
+    // positive looper ident. Keep existing input/wake semantics unchanged.
+    const std::size_t frame_index = fds.size();
+    fds.push_back(pollfd{looper->frames.Fd(), POLLIN, 0});
     const int ready = ::poll(fds.data(), fds.size(), timeout);
     if (ready < 0) {
         if (errno == EINTR) {
@@ -535,7 +553,26 @@ std::int32_t PollLooperOnce(HleCall& call, std::int32_t timeout) {
         call.Return(static_cast<std::uint32_t>(kLooperWake));
         return kLooperWake;
     }
-    for (std::size_t i = 1; i < fds.size(); ++i) {
+    if ((fds[frame_index].revents & POLLIN) != 0) {
+        std::uint64_t frame_ns = 0;
+        const auto due = looper->frames.TakeDue(frame_ns);
+        if (!due.empty()) {
+            WritePollResult(call, -1, 0, 0);
+            if (!looper->first_frame_dispatched) {
+                looper->first_frame_dispatched = true;
+                ARMBAT_LOG_INFO("Armbat", "choreographer: first frame on looper=%u",
+                                looper->handle);
+            }
+            for (const auto& callback : due) {
+                call.Machine().CallNestedPreservingRegisters(
+                    callback.entry, callback.Arguments(frame_ns));
+                if (call.Machine().NestedHandlerFailed()) break;
+            }
+            call.Return(static_cast<std::uint32_t>(kLooperCallback));
+            return kLooperCallback;
+        }
+    }
+    for (std::size_t i = 1; i < frame_index; ++i) {
         if (fds[i].revents == 0) {
             continue;
         }
@@ -1655,6 +1692,49 @@ void RegisterAndroidFunctions(HleRegistry& registry) {
         }
         call.Return(static_cast<std::uint32_t>(result));
     });
+
+    // ---- choreographer and trace ------------------------------------------
+    registry.Add("AChoreographer_getInstance", [](HleCall& call) {
+        Looper* looper = g_thread_looper;
+        const bool newly_created = looper != nullptr && looper->frames.Fd() < 0;
+        const bool ready = looper != nullptr && looper->frames.Start();
+        if (ready && newly_created) {
+            ARMBAT_LOG_INFO("Armbat", "choreographer: looper=%u timer fallback (60 Hz)",
+                            looper->handle);
+        }
+        call.Return(ready ? looper->handle : 0u);
+    });
+    const auto post_frame = [](HleCall& call, bool wide, bool delayed) {
+        if (call.Arg(0) == 0) return;
+        Looper* looper = LooperForHandle(call.Arg(0));
+        const std::uint32_t delay = !delayed ? 0u : wide ? call.Arg(3) :
+            static_cast<std::uint32_t>(std::max<std::int32_t>(
+                0, static_cast<std::int32_t>(call.Arg(3))));
+        if (looper != nullptr &&
+            !looper->frames.Post({call.Arg(1), call.Arg(2), wide}, delay)) {
+            Log("AChoreographer_postFrameCallback failed");
+        }
+    };
+    registry.Add("AChoreographer_postFrameCallback", [post_frame](HleCall& call) {
+        post_frame(call, false, false);
+    });
+    registry.Add("AChoreographer_postFrameCallbackDelayed", [post_frame](HleCall& call) {
+        post_frame(call, false, true);
+    });
+    registry.Add("AChoreographer_postFrameCallback64", [post_frame](HleCall& call) {
+        post_frame(call, true, false);
+    });
+    registry.Add("AChoreographer_postFrameCallbackDelayed64", [post_frame](HleCall& call) {
+        post_frame(call, true, true);
+    });
+    registry.Add("ATrace_isEnabled", [](HleCall& call) {
+        call.Return(::ATrace_isEnabled() ? 1u : 0u);
+    });
+    registry.Add("ATrace_beginSection", [](HleCall& call) {
+        std::string name;
+        if (call.ReadCString(call.Arg(0), name, 256)) ::ATrace_beginSection(name.c_str());
+    });
+    registry.Add("ATrace_endSection", [](HleCall&) { ::ATrace_endSection(); });
 
     // ---- input ------------------------------------------------------------
     //

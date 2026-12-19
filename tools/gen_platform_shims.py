@@ -7,8 +7,8 @@ real implementations of those APIs: it implements them on the host side, in the
 HLE registry. The guest still has to *load* something called libEGL.so, and the
 linker still has to resolve every symbol the game imports.
 
-So each shim library exports exactly the API surface of its Android 7 (API 24)
-counterpart and contains one tiny trampoline per symbol:
+So each shim library exports the API surface of its Android 7 (API 24)
+counterpart (plus selected newer implemented APIs) and contains one tiny trampoline per symbol:
 
     name:
         adr r12, 1f      @ address of the symbol name
@@ -295,6 +295,14 @@ def build(ndk: str, out_dir: str, api: int, libraries: list[str]) -> int:
                     known.add(name)
                     symbols.append((name, STT_FUNC))
                     es3 += 1
+        if library == "libandroid":
+            # The API-24 export list predates the corrected 64-bit callback ABI
+            # (API 29). Expose only the newer entry points we actually implement.
+            known = {name for name, _kind in symbols}
+            for name in ("AChoreographer_postFrameCallback64",
+                         "AChoreographer_postFrameCallbackDelayed64"):
+                if name not in known:
+                    symbols.append((name, STT_FUNC))
         funcs = sum(1 for _, kind in symbols if kind == STT_FUNC)
         source = os.path.join(text_dir, library + ".S")
         with open(source, "w", encoding="ascii", newline="\n") as handle:

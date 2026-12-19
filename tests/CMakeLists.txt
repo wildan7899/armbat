@@ -29,3 +29,10 @@ target_compile_features(native_lookup_test PRIVATE cxx_std_20)
 add_executable(gles_precision_test gles_precision_test.cpp)
 target_link_libraries(gles_precision_test PRIVATE armbat_core armbat_warnings EGL GLESv2)
 target_compile_features(gles_precision_test PRIVATE cxx_std_20)
+
+# The guest Choreographer timer and ARM32 callback ABI can also be tested on
+# Linux without an NDK or an actual guest:
+# g++ -std=c++20 -pthread -I runtime/include tests/frame_callbacks_test.cpp -o /tmp/frame_callbacks_test
+add_executable(frame_callbacks_test frame_callbacks_test.cpp)
+target_include_directories(frame_callbacks_test PRIVATE ../runtime/include)
+target_compile_features(frame_callbacks_test PRIVATE cxx_std_20)
