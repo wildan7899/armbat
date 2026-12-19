@@ -69,8 +69,10 @@ jobs:
         run: |
           if [ "$GITHUB_REF_TYPE" = "tag" ]; then
             channel=release
-          else
+          elif [ "$GITHUB_REF_NAME" = "master" ] || [ "$GITHUB_REF_NAME" = "main" ]; then
             channel=nightly
+          else
+            channel=experimental
           fi
           echo "ARMBAT_CHANNEL=$channel" >> "$GITHUB_ENV"
           echo "channel: $channel ($GITHUB_SHA)"

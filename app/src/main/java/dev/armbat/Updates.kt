@@ -33,6 +33,7 @@ object Updates {
 
     const val RELEASE = "release"
     const val NIGHTLY = "nightly"
+    const val EXPERIMENTAL = "experimental"
 
     private const val REPO = "dima-xd/armbat"
     private const val API = "https://api.github.com/repos/$REPO/releases"
@@ -53,6 +54,7 @@ object Updates {
      * updater must still work after a build that wrote something else there.
      */
     fun channel(context: Context): String {
+        if (BuildConfig.CHANNEL == EXPERIMENTAL) return EXPERIMENTAL
         val chosen = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getString(KEY_CHANNEL, null)
         return if (chosen == NIGHTLY || chosen == RELEASE) chosen else BuildConfig.CHANNEL
@@ -66,6 +68,7 @@ object Updates {
      * report a nightly as up to date while a release is being asked for.
      */
     fun setChannel(context: Context, channel: String) {
+        if (BuildConfig.CHANNEL == EXPERIMENTAL) return
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit()
             .putString(KEY_CHANNEL, channel)
@@ -82,7 +85,9 @@ object Updates {
      * from either would only end in a signature error, so it is not made.
      */
     val enabled: Boolean
-        get() = BuildConfig.APPLICATION_ID == "dev.armbat" && !BuildConfig.FDROID_BUILD
+        get() = BuildConfig.APPLICATION_ID == "dev.armbat" &&
+            !BuildConfig.FDROID_BUILD &&
+            BuildConfig.CHANNEL != EXPERIMENTAL
 
     data class Update(
         /** The version to show: a release's tag, or a nightly's commit. */
@@ -120,6 +125,7 @@ object Updates {
      * those would spend the unauthenticated rate limit for nothing.
      */
     suspend fun check(context: Context, fresh: Boolean): Status = asking.withLock {
+        if (!enabled) return@withLock Status.Idle
         val last = cached
         if (!fresh && last != null && System.currentTimeMillis() - cachedAt < FRESH_MS) {
             return@withLock last
@@ -163,6 +169,7 @@ object Updates {
         update: Update,
         onProgress: (Int) -> Unit,
     ): File = withContext(Dispatchers.IO) {
+        check(enabled) { "Updater disabled for this build" }
         val directory = File(context.cacheDir, "updates").apply { mkdirs() }
         val target = File(directory, update.assetName)
         if (target.isFile) {
@@ -215,6 +222,7 @@ object Updates {
      * the caller sends the user to that switch and offers the same file again.
      */
     fun install(context: Context, file: File): Boolean {
+        if (!enabled) return false
         if (!canInstall(context)) {
             return false
         }
